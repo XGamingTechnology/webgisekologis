@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Admin QA — GeoPro Field GIS</title>
+  <link rel="stylesheet" href="admin.css?v=admin-1" />
+</head>
+<body>
+  <header class="adm-top">
+    <div class="adm-brand">
+      <div class="adm-mark">G</div>
+      <div><h1>Admin QA survei</h1><p>Kajian habitat & satwa perkotaan · Kota Yogyakarta</p></div>
+    </div>
+    <div class="adm-actions">
+      <span id="lastLoad" class="adm-muted"></span>
+      <button id="btnRefresh" class="btn" type="button">↻ Muat ulang</button>
+      <button id="btnCsv" class="btn" type="button">Download CSV</button>
+      <button id="btnNew" class="btn btn-primary" type="button">+ Input form kertas</button>
+      <button id="btnLogout" class="btn" type="button">Keluar</button>
+    </div>
+  </header>
+
+  <section id="login" class="adm-login" hidden>
+    <form id="loginForm" class="adm-card">
+      <h2>Masuk admin</h2>
+      <p class="adm-muted">Gunakan ADMIN_TOKEN dari server. Token hanya disimpan selama tab ini terbuka.</p>
+      <label>Nama editor<input id="loginEditor" type="text" required placeholder="Nama / inisial" /></label>
+      <label>Admin token<input id="loginToken" type="password" required autocomplete="off" /></label>
+      <button class="btn btn-primary" type="submit">Masuk</button>
+      <p id="loginError" class="adm-error" hidden></p>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <section class="adm-kpis" id="kpis"></section>
+
+    <section class="adm-card">
+      <div class="adm-card-head">
+        <div><h2>Kelengkapan per titik</h2><p class="adm-muted">Urut sesuai rencana tim, hari, dan rute. Klik sel untuk membuka catatan.</p></div>
+        <div class="adm-legend">
+          <span class="lg ok">Selesai & effort lengkap</span><span class="lg warn">Sebagian / effort kurang</span>
+          <span class="lg bad">Tidak bisa / Replace / QA ditolak</span><span class="lg none">Belum ada</span>
+        </div>
+      </div>
+      <div class="adm-scroll"><table id="matrix" class="adm-table matrix"></table></div>
+    </section>
+
+    <section class="adm-card">
+      <div class="adm-card-head">
+        <div><h2>Catatan lapangan</h2><p class="adm-muted" id="recCount"></p></div>
+        <div class="adm-filters">
+          <select id="fTeam"><option value="">Semua tim</option><option>A</option><option>B</option></select>
+          <select id="fVisit"><option value="">Semua kunjungan</option><option value="recon">Reconnaissance</option><option value="utama">Survei utama</option><option value="ulang">Ulang malam</option></select>
+          <select id="fQa"><option value="">Semua QA</option><option value="none">Belum di-QA</option><option>OK</option><option>Perlu cek</option><option>Ditolak</option></select>
+          <select id="fIssue"><option value="">Semua</option><option value="effort">Effort belum lengkap</option><option value="replace">Keputusan Replace</option><option value="edited">Pernah dikoreksi</option></select>
+          <input id="fSearch" type="search" placeholder="Cari Site ID / surveyor" />
+        </div>
+      </div>
+      <div class="adm-scroll"><table id="records" class="adm-table"></table></div>
+    </section>
+  </main>
+
+  <div id="drawerBackdrop" class="adm-backdrop" hidden></div>
+  <aside id="drawer" class="adm-drawer" aria-hidden="true">
+    <div class="adm-drawer-head">
+      <div><span class="adm-eyebrow" id="dMode">Edit catatan</span><h2 id="dTitle">–</h2><div id="dMeta" class="adm-chips"></div></div>
+      <button id="dClose" class="btn" type="button" aria-label="Tutup">×</button>
+    </div>
+    <form id="editForm" class="adm-drawer-body">
+      <fieldset id="newSiteBox" hidden>
+        <legend>Titik</legend>
+        <label>Site ID<select id="eSite"></select></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>QA</legend>
+        <div class="grid3">
+          <label>Status QA<select id="eQaStatus"><option value="">Belum di-QA</option><option>OK</option><option>Perlu cek</option><option>Ditolak</option></select></label>
+          <label class="span2">Catatan QA<input id="eQaNote" type="text" placeholder="Apa yang dicek / perlu diperbaiki" /></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Kunjungan & effort</legend>
+        <div class="grid4">
+          <label>Kunjungan<select id="eVisit"><option value="recon">Reconnaissance</option><option value="utama">Survei utama</option><option value="ulang">Ulang malam</option></select></label>
+          <label>Status<select id="eStatus"><option>Belum dikunjungi</option><option>Reconnaissance selesai</option><option>Survei selesai</option><option>Survei sebagian</option><option>Tidak dapat diakses</option><option>Perlu izin</option><option>Diganti</option><option>Terverifikasi</option></select></label>
+          <label>Tanggal<input id="eDate" type="date" /></label>
+          <label>Tim<select id="eTeam"><option value="">–</option><option>A</option><option>B</option></select></label>
+          <label>Observer<input id="eObservers" type="number" min="1" /></label>
+          <label>Cuaca<select id="eWeather"><option value="">–</option><option>Cerah</option><option>Berawan</option><option>Mendung</option><option>Gerimis</option><option>Hujan</option></select></label>
+          <label>Mulai<input id="eStart" type="time" /></label>
+          <label>Selesai<input id="eEnd" type="time" /></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Keputusan titik</legend>
+        <div class="grid4">
+          <label>Akses<select id="eAccess"><option value="">–</option><option>Lancar</option><option>Sulit</option><option>Tidak bisa</option></select></label>
+          <label>Izin<select id="ePermit"><option value="">–</option><option>Tidak perlu</option><option>Perlu - sudah dapat</option><option>Perlu - belum</option><option>Ditolak</option></select></label>
+          <label>Safety<select id="eSafety"><option value="">–</option><option>Safe</option><option>Check</option><option>Avoid</option></select></label>
+          <label>Keputusan<select id="eDecision"><option value="">–</option><option>Keep</option><option>Conditional</option><option>Replace</option></select></label>
+          <label class="span2">Site pengganti<input id="eReplacement" type="text" /></label>
+          <label class="span2">Alasan penggantian<input id="eReplaceReason" type="text" /></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Kondisi habitat</legend>
+        <div class="grid4">
+          <label>Tutupan<select id="eLandcover"><option value="">–</option><option>Pohon/hutan kota</option><option>Semak</option><option>Kebun/pekarangan</option><option>Sawah/tegalan</option><option>Rumput/taman</option><option>Permukiman</option><option>Badan air/riparian</option><option>Lahan terbuka</option></select></label>
+          <label>Kanopi<select id="eCanopy"><option value="">–</option><option>&lt;25%</option><option>25-50%</option><option>50-75%</option><option>&gt;75%</option></select></label>
+          <label>Gangguan<select id="eDisturbance"><option value="">–</option><option>Rendah</option><option>Sedang</option><option>Tinggi</option></select></label>
+          <label>Kesesuaian HSI<select id="eHsiFit"><option value="">–</option><option>Sangat sesuai</option><option>Sesuai</option><option>Kurang sesuai</option><option>Tidak sesuai</option></select></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Deteksi per taksa</legend>
+        <table class="adm-table taxa"><thead><tr><th>Taksa</th><th>Metode</th><th>Status</th><th>Effort (mnt)</th><th>Jml spesies</th></tr></thead><tbody id="eTaxa"></tbody></table>
+      </fieldset>
+
+      <fieldset>
+        <legend>Perjumpaan spesies</legend>
+        <table class="adm-table taxa"><thead><tr><th>Taksa</th><th>Nama lokal</th><th>Nama ilmiah</th><th>Jml</th><th>Deteksi</th><th>Catatan</th><th></th></tr></thead><tbody id="eSpecies"></tbody></table>
+        <button id="eAddSpecies" class="btn" type="button">+ Tambah baris</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Wawancara, dokumentasi & catatan</legend>
+        <div class="grid4">
+          <label>Kode wawancara<input id="eInterview" type="text" /></label>
+          <label>Nomor foto<input id="ePhotos" type="text" /></label>
+          <label class="span2">Surveyor<input id="eSurveyor" type="text" /></label>
+          <label class="span4">Catatan<textarea id="eNotes" rows="3"></textarea></label>
+        </div>
+      </fieldset>
+
+      <fieldset id="historyBox">
+        <legend>Riwayat perubahan</legend>
+        <div id="eHistory" class="adm-history"></div>
+      </fieldset>
+
+      <div class="adm-savebar">
+        <label class="grow">Alasan perubahan (wajib)<input id="eReason" type="text" required minlength="3" placeholder="Mis. salah pilih status di lapangan / input dari form kertas" /></label>
+        <button class="btn btn-primary" type="submit">Simpan koreksi</button>
+      </div>
+      <p id="eMsg" class="adm-muted"></p>
+    </form>
+  </aside>
+
+  <script src="config.js?v=admin-1"></script>
+  <script src="admin.js?v=admin-1"></script>
+</body>
+</html>

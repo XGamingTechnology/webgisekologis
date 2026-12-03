@@ -18,6 +18,7 @@ jobs:
           node --check frontend/field-mode.js
           node --check frontend/config.js
           node --check frontend/sw.js
+          node --check frontend/admin.js
 
       - name: Check shell syntax
         run: |
