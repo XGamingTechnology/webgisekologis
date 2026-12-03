@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <title>GeoPro Field GIS — Survei Habitat & Satwa</title>
   <link rel="stylesheet" href="vendor/maplibre-gl.css?v=6.11.2" />
-  <link rel="stylesheet" href="style.css?v=ipad-1" />
+  <link rel="stylesheet" href="style.css?v=survey-v02" />
 </head>
 <body>
   <div id="appShell">
@@ -103,6 +103,32 @@
               <option>C</option>
             </select>
           </label>
+          <div class="form-grid">
+            <label class="field-label">Tim
+              <select id="filterTeam">
+                <option value="">Semua tim</option>
+                <option value="A">Tim A</option>
+                <option value="B">Tim B</option>
+              </select>
+            </label>
+            <label class="field-label">Hari survei
+              <select id="filterDay">
+                <option value="">Semua hari</option>
+                <option value="2">Hari 2</option>
+                <option value="3">Hari 3</option>
+                <option value="4">Hari 4</option>
+                <option value="5">Hari 5</option>
+                <option value="6">Hari 6 · ulang malam</option>
+              </select>
+            </label>
+          </div>
+          <label class="field-label">Modul khusus
+            <select id="filterModule">
+              <option value="">Semua titik</option>
+              <option value="bat">Hitung kelelawar senja</option>
+              <option value="revisit">Kunjungan ulang malam (non-detection)</option>
+            </select>
+          </label>
           <button id="resetFilters" class="btn btn-wide" type="button">Reset filter</button>
         </section>
 
@@ -153,6 +179,7 @@
           </div>
           <div class="divider"></div>
           <div class="settings-actions">
+            <button id="exportServer" class="btn btn-primary btn-wide" type="button">Download data server CSV (QA harian)</button>
             <button id="exportNotes" class="btn btn-wide" type="button">Export catatan lokal CSV</button>
             <button id="clearNotes" class="btn btn-danger btn-wide" type="button">Hapus catatan lokal</button>
           </div>
@@ -182,43 +209,119 @@
     <div id="surveySiteMeta" class="survey-meta"></div>
 
     <form id="surveyForm" class="survey-form">
+      <p id="surveyWarning" class="survey-warning" hidden></p>
       <section class="survey-section">
-        <div class="section-title"><span>01</span><div><strong>Status kunjungan</strong><small>Catat hasil kunjungan lapangan.</small></div></div>
-        <label class="field-label">Status
-          <select id="surveyStatus" required>
-            <option>Belum dikunjungi</option>
-            <option>Terverifikasi</option>
-            <option>Tidak dapat diakses</option>
-            <option>Perlu izin</option>
-            <option>Diganti</option>
-          </select>
-        </label>
-      </section>
-
-      <section class="survey-section">
-        <div class="section-title"><span>02</span><div><strong>Deteksi & effort</strong><small>Non-detection hanya dicatat setelah effort standar dilakukan.</small></div></div>
+        <div class="section-title"><span>01</span><div><strong>Kunjungan & effort</strong><small>Effort wajib lengkap agar "Tidak terdeteksi" sah sebagai FIELD_NON_DETECTED.</small></div></div>
         <div class="form-grid">
-          <label class="field-label">Detection
-            <select id="surveyDetection">
-              <option value="">– pilih –</option>
-              <option>Detected</option>
-              <option>Non-detected</option>
-              <option>Not assessed</option>
+          <label class="field-label">Jenis kunjungan
+            <select id="surveyVisit">
+              <option value="utama">Survei utama (H2–H5)</option>
+              <option value="recon">Reconnaissance (H1)</option>
+              <option value="ulang">Ulang malam (H6)</option>
             </select>
           </label>
-          <label class="field-label">Effort (menit)
-            <input id="surveyEffort" type="number" min="0" step="1" inputmode="numeric" />
+          <label class="field-label">Status
+            <select id="surveyStatus" required>
+              <option>Belum dikunjungi</option>
+              <option>Reconnaissance selesai</option>
+              <option>Survei selesai</option>
+              <option>Survei sebagian</option>
+              <option>Tidak dapat diakses</option>
+              <option>Perlu izin</option>
+              <option>Diganti</option>
+            </select>
+          </label>
+          <label class="field-label">Tanggal
+            <input id="surveyDate" type="date" />
+          </label>
+          <label class="field-label">Tim
+            <select id="surveyTeam"><option value="">–</option><option>A</option><option>B</option></select>
+          </label>
+          <label class="field-label">Jumlah observer
+            <input id="surveyObservers" type="number" min="1" step="1" inputmode="numeric" />
+          </label>
+          <label class="field-label">Cuaca
+            <select id="surveyWeather"><option value="">–</option><option>Cerah</option><option>Berawan</option><option>Mendung</option><option>Gerimis</option><option>Hujan</option></select>
+          </label>
+          <label class="field-label">Jam mulai
+            <input id="surveyStart" type="time" />
+          </label>
+          <label class="field-label">Jam selesai
+            <input id="surveyEnd" type="time" />
           </label>
         </div>
       </section>
 
       <section class="survey-section">
-        <div class="section-title"><span>03</span><div><strong>Surveyor & catatan</strong><small>Catat kondisi akses, habitat, izin, dan temuan penting.</small></div></div>
+        <div class="section-title"><span>02</span><div><strong>Keputusan titik</strong><small>Replace hanya karena akses, izin, atau keselamatan. Koordinat model tetap disimpan.</small></div></div>
+        <div class="form-grid">
+          <label class="field-label">Akses aktual
+            <select id="surveyAccess"><option value="">–</option><option>Lancar</option><option>Sulit</option><option>Tidak bisa</option></select>
+          </label>
+          <label class="field-label">Izin
+            <select id="surveyPermit"><option value="">–</option><option>Tidak perlu</option><option>Perlu - sudah dapat</option><option>Perlu - belum</option><option>Ditolak</option></select>
+          </label>
+          <label class="field-label">Safety
+            <select id="surveySafety"><option value="">–</option><option>Safe</option><option>Check</option><option>Avoid</option></select>
+          </label>
+          <label class="field-label">Keputusan
+            <select id="surveyDecision"><option value="">–</option><option>Keep</option><option>Conditional</option><option>Replace</option></select>
+          </label>
+        </div>
+        <div id="replaceFields" class="form-grid" hidden>
+          <label class="field-label">Site pengganti
+            <input id="surveyReplacement" type="text" placeholder="Candidate ID dari candidate pool" />
+          </label>
+          <label class="field-label">Alasan penggantian
+            <input id="surveyReplaceReason" type="text" placeholder="Akses / izin / keselamatan" />
+          </label>
+        </div>
+      </section>
+
+      <section class="survey-section">
+        <div class="section-title"><span>03</span><div><strong>Kondisi habitat</strong><small>Plot pengamatan ±20 × 20 m di sekitar titik.</small></div></div>
+        <div class="form-grid">
+          <label class="field-label">Tutupan lahan aktual
+            <select id="habLandcover"><option value="">–</option><option>Pohon/hutan kota</option><option>Semak</option><option>Kebun/pekarangan</option><option>Sawah/tegalan</option><option>Rumput/taman</option><option>Permukiman</option><option>Badan air/riparian</option><option>Lahan terbuka</option></select>
+          </label>
+          <label class="field-label">Kanopi
+            <select id="habCanopy"><option value="">–</option><option>&lt;25%</option><option>25-50%</option><option>50-75%</option><option>&gt;75%</option></select>
+          </label>
+          <label class="field-label">Gangguan
+            <select id="habDisturbance"><option value="">–</option><option>Rendah</option><option>Sedang</option><option>Tinggi</option></select>
+          </label>
+          <label class="field-label">Kesesuaian dengan HSI
+            <select id="habHsiFit"><option value="">–</option><option>Sangat sesuai</option><option>Sesuai</option><option>Kurang sesuai</option><option>Tidak sesuai</option></select>
+          </label>
+        </div>
+      </section>
+
+      <section class="survey-section">
+        <div class="section-title"><span>04</span><div><strong>Deteksi per taksa</strong><small>Effort dalam menit-orang. Kelelawar hanya di titik modul senja.</small></div></div>
+        <div id="taxaRows" class="taxa-rows"></div>
+      </section>
+
+      <section class="survey-section">
+        <div class="section-title"><span>05</span><div><strong>Perjumpaan spesies</strong><small>Satu baris per perjumpaan. Wajib foto/rekam bila identifikasi ragu.</small></div></div>
+        <div id="speciesList" class="species-list"></div>
+        <button id="addSpecies" class="btn btn-wide" type="button">+ Tambah perjumpaan</button>
+      </section>
+
+      <section class="survey-section">
+        <div class="section-title"><span>06</span><div><strong>Wawancara, dokumentasi & catatan</strong><small>Kode wawancara mengikuti Rekap_Responden (W01, W02, …).</small></div></div>
+        <div class="form-grid">
+          <label class="field-label">Kode wawancara
+            <input id="surveyInterview" type="text" placeholder="W01, W02" />
+          </label>
+          <label class="field-label">Nomor foto
+            <input id="surveyPhotos" type="text" placeholder="V3-001_01–05" />
+          </label>
+        </div>
         <label class="field-label">Surveyor
           <input id="surveySurveyor" type="text" placeholder="Nama / inisial" />
         </label>
         <label class="field-label">Catatan lapangan
-          <textarea id="surveyNotes" rows="6" placeholder="Akses, izin, kondisi habitat, temuan, alasan non-detection, dan catatan keselamatan…"></textarea>
+          <textarea id="surveyNotes" rows="4" placeholder="Akses, izin, kondisi habitat, alasan non-detection, catatan keselamatan…"></textarea>
         </label>
       </section>
 
@@ -232,6 +335,6 @@
     </form>
   </aside>
 
-  <script type="module" src="bootstrap.js?v=ipad-1"></script>
+  <script type="module" src="bootstrap.js?v=survey-v02"></script>
 </body>
 </html>

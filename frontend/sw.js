@@ -1,9 +1,9 @@
-const CACHE="webgis-shell-v6";
+const CACHE="webgis-shell-v7-survey-v02";
 const SHELL=[
   "/",
   "/index.html",
-  "/style.css?v=ipad-1",
-  "/bootstrap.js?v=ipad-1",
+  "/style.css?v=survey-v02",
+  "/bootstrap.js?v=survey-v02",
   "/config.js",
   "/app.js",
   "/field-mode.js",

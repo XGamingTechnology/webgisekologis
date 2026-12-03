@@ -61,6 +61,33 @@ const roadDistance = x => p(x,"Dist_DriveRoad_m","dist_driveroad_m","dist_drive_
 const nearestRoad = x => p(x,"Nearest_Road_Class","nearest_road_class");
 const esc = s => String(s ?? "").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]));
 
+const PLAN = C.surveyPlan || {};
+function planFor(id){
+  const out={team:"",day:"",bat:"",revisit:false};
+  for(const [team,days] of Object.entries(PLAN.teams||{})){
+    for(const [day,ids] of Object.entries(days)){ if(ids.includes(id)){ out.team=team; out.day=String(day); } }
+  }
+  if(PLAN.batSites && PLAN.batSites[id]) out.bat=String(PLAN.batSites[id]);
+  out.revisit=(PLAN.revisitSites||[]).includes(id);
+  return out;
+}
+function planChips(id,cls="site-chip plan"){
+  const pl=planFor(id); const chips=[];
+  if(pl.team) chips.push(`Tim ${pl.team} · Hari ${pl.day}`);
+  if(pl.bat) chips.push(`Kelelawar senja · H${pl.bat}`);
+  if(pl.revisit) chips.push("Ulang malam · H6");
+  return chips.map(x=>`<span class="${cls}">${esc(x)}</span>`).join("");
+}
+window.planFor=planFor; window.planChips=planChips;
+function attachPlan(fc){
+  (fc?.features||[]).forEach(f=>{
+    const pr=f.properties||(f.properties={});
+    const pl=planFor(siteId(pr));
+    pr.plan_team=pl.team; pr.plan_day=pl.day; pr.plan_bat=pl.bat?1:0; pr.plan_revisit=pl.revisit?1:0;
+  });
+  return fc;
+}
+
 async function getJson(url){
   const r=await fetch(url,{headers:{Accept:"application/json"}});
   if(!r.ok) throw new Error(`${url}: ${r.status}`);
@@ -100,6 +127,14 @@ function filterExpr(){
   if(H) all.push(["==",["coalesce",["get","HabitatClass"],["get","habitatclass"],["get","habitat_class"],""],H]);
   if(F) all.push(["==",["coalesce",["get","Survey_Function"],["get","survey_function"],["get","Survey_Function_Revised"],""],F]);
   if(A) all.push(["==",["coalesce",["get","Access_Priority"],["get","access_priority"],""],A]);
+  const T=document.getElementById("filterTeam")?.value || "";
+  const D=document.getElementById("filterDay")?.value || "";
+  const M=document.getElementById("filterModule")?.value || "";
+  if(T) all.push(["==",["get","plan_team"],T]);
+  if(D==="6") all.push(["==",["get","plan_revisit"],1]);
+  else if(D) all.push(["==",["get","plan_day"],D]);
+  if(M==="bat") all.push(["==",["get","plan_bat"],1]);
+  if(M==="revisit") all.push(["==",["get","plan_revisit"],1]);
   if(Q) all.push(["in",Q,["downcase",["to-string",["coalesce",["get","Site_ID"],["get","site_id"],["get","SITE_ID"],""]]]]);
   return all;
 }
@@ -171,6 +206,7 @@ function showSiteCard(feature){
       <span class="site-chip">HSI ${esc(hsi(q))}</span>
       <span class="site-chip">Access ${esc(access(q))}</span>
       <span class="site-chip">${esc(changeClass(q))}</span>
+      ${planChips(id)}
     </div>
     <div class="site-grid">
       <div><small>Fungsi survei</small><strong>${esc(surveyFunction(q))}</strong></div>
@@ -196,12 +232,12 @@ function wireUi(){
   document.querySelectorAll(".panel-close").forEach(btn=>btn.addEventListener("click",closePanels));
   document.getElementById("panelBackdrop").addEventListener("click",closePanels);
 
-  ["filterHSI","filterFunction","filterAccess"].forEach(id=>document.getElementById(id)?.addEventListener("change",applyFilter));
+  ["filterHSI","filterFunction","filterAccess","filterTeam","filterDay","filterModule"].forEach(id=>document.getElementById(id)?.addEventListener("change",applyFilter));
   document.getElementById("searchSite")?.addEventListener("input",applyFilter);
   document.getElementById("searchSite")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();focusSiteByQuery()}});
   document.getElementById("searchFocusBtn")?.addEventListener("click",focusSiteByQuery);
   document.getElementById("resetFilters")?.addEventListener("click",()=>{
-    ["filterHSI","filterFunction","filterAccess","searchSite"].forEach(id=>{const el=document.getElementById(id);if(el)el.value=""});
+    ["filterHSI","filterFunction","filterAccess","filterTeam","filterDay","filterModule","searchSite"].forEach(id=>{const el=document.getElementById(id);if(el)el.value=""});
     applyFilter();
   });
 
@@ -228,7 +264,7 @@ map.on("load",async()=>{
   resizeMap();
   wireUi();
   try{
-    sites=await loadSites();
+    sites=attachPlan(await loadSites());
     stats();
     addGeoJson("sites",sites,"circle",{
       "circle-radius":["interpolate",["linear"],["zoom"],10,5,15,9,18,12],
