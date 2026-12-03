@@ -13,6 +13,6 @@ function loadClassicScript(src) {
   });
 }
 
-await loadClassicScript("./config.js");
-await loadClassicScript("./app.js");
-await loadClassicScript("./field-mode.js");
+await loadClassicScript("./config.js?v=survey-v02");
+await loadClassicScript("./app.js?v=survey-v02");
+await loadClassicScript("./field-mode.js?v=survey-v02");

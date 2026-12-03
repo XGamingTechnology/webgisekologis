@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import os
 import secrets
@@ -5,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from psycopg_pool import ConnectionPool
@@ -15,7 +18,7 @@ FIELD_WRITE_TOKEN = os.getenv("FIELD_WRITE_TOKEN", "").strip()
 
 pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=8)
 
-app = FastAPI(title="WebGIS Ekologis API", version="0.3.0")
+app = FastAPI(title="WebGIS Ekologis API", version="0.4.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[x.strip() for x in CORS_ORIGINS.split(",")] if CORS_ORIGINS != "*" else ["*"],
@@ -36,6 +39,10 @@ class ObservationIn(BaseModel):
     longitude: float | None = None
     accuracy_m: float | None = Field(default=None, ge=0)
     payload: dict[str, Any] = Field(default_factory=dict)
+
+# Status yang dihitung sebagai "sudah disurvei" (reconnaissance tidak dihitung).
+DONE_STATUS = {"Survei selesai", "Survei sebagian", "Terverifikasi", "Diganti"}
+TAXA = ["Burung", "Reptil", "Amfibi", "Mamalia", "Kelelawar"]
 
 def check_write_token(value: str | None) -> None:
     if FIELD_WRITE_TOKEN and (not value or not secrets.compare_digest(value, FIELD_WRITE_TOKEN)):
@@ -124,7 +131,7 @@ def progress():
     visited = 0
     for site_id, survey_status, detection_status, observed_at in rows:
         status = survey_status or "Belum dikunjungi"
-        if status != "Belum dikunjungi":
+        if status in DONE_STATUS:
             visited += 1
         status_counts[status] = status_counts.get(status, 0) + 1
         latest.append({
@@ -209,3 +216,68 @@ def create_observation(
     if not row:
         raise HTTPException(500, "Failed to save observation")
     return {"id": str(row[0]), "observed_at": row[1], "client_id": cid}
+
+
+@app.get("/api/observations.csv")
+def export_observations(
+    x_field_token: str | None = Header(default=None),
+):
+    """Export semua catatan lapangan (form v02 diratakan) sebagai CSV untuk QA/QC harian."""
+    check_write_token(x_field_token)
+    sql = """
+      SELECT id, client_id, site_id, surveyor_name, survey_status, detection_status,
+             effort_minutes, notes, latitude, longitude, accuracy_m, observed_at, payload
+      FROM field.site_observation
+      ORDER BY site_id, observed_at
+    """
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute(sql)
+        rows = cur.fetchall()
+
+    head = [
+        "id", "client_id", "site_id", "kunjungan", "survey_status", "tanggal", "tim", "observer", "cuaca",
+        "mulai", "selesai", "akses", "izin", "safety", "keputusan", "pengganti", "alasan_ganti",
+        "tutupan", "kanopi", "gangguan", "kesesuaian_hsi",
+    ]
+    for t in TAXA:
+        head += [f"{t}_metode", f"{t}_status", f"{t}_effort", f"{t}_jml_spesies"]
+    head += [
+        "detection_status", "effort_total", "effort_lengkap", "effort_kurang", "spesies",
+        "wawancara", "foto", "surveyor", "catatan", "latitude", "longitude", "akurasi_m", "observed_at", "form_version",
+    ]
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(head)
+    for (oid, cid, site_id, surveyor, status, det, effort, notes, lat, lon, acc, observed_at, payload) in rows:
+        p = payload or {}
+        v = p.get("visit") or {}
+        d = p.get("decision") or {}
+        h = p.get("habitat") or {}
+        tx = p.get("taxa") or {}
+        row = [
+            oid, cid, site_id, v.get("type"), status, v.get("date"), v.get("team"), v.get("observers"), v.get("weather"),
+            v.get("start"), v.get("end"), d.get("access"), d.get("permit"), d.get("safety"), d.get("decision"),
+            d.get("replacement_site_id"), d.get("replace_reason"),
+            h.get("landcover"), h.get("canopy"), h.get("disturbance"), h.get("hsi_fit"),
+        ]
+        for t in TAXA:
+            x = tx.get(t) or {}
+            row += [x.get("method"), x.get("status"), x.get("effort"), x.get("species_count")]
+        species = "; ".join(
+            f"{s.get('taxon')}: {s.get('local_name') or s.get('scientific_name')} ({s.get('count') or '?'})"
+            for s in (p.get("species") or [])
+        )
+        row += [
+            det, effort, {True: "Ya", False: "Tidak"}.get(p.get("effort_complete"), ""),
+            ", ".join(p.get("effort_missing") or []), species,
+            p.get("interview_codes"), p.get("photo_numbers"), surveyor, notes, lat, lon, acc, observed_at,
+            p.get("form_version") or "v01",
+        ]
+        w.writerow(["" if x is None else x for x in row])
+
+    return Response(
+        content="\ufeff" + buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=field_observations.csv"},
+    )

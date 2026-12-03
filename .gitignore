@@ -11,3 +11,4 @@ data/backups/
 *.prj
 *.cpg
 frontend/vendor/
+__pycache__/

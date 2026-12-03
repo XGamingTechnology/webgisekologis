@@ -61,6 +61,39 @@ const roadDistance = x => p(x,"Dist_DriveRoad_m","dist_driveroad_m","dist_drive_
 const nearestRoad = x => p(x,"Nearest_Road_Class","nearest_road_class");
 const esc = s => String(s ?? "").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]));
 
+const PLAN = C.surveyPlan || {};
+function planFor(id){
+  const out={team:"",day:"",order:0,count:0,bat:null,revisit:false,revisitOrder:0};
+  for(const [team,days] of Object.entries(PLAN.teams||{})){
+    for(const [day,ids] of Object.entries(days)){
+      const k=ids.indexOf(id);
+      if(k>=0){ out.team=team; out.day=String(day); out.order=k+1; out.count=ids.length; }
+    }
+  }
+  const bat=(PLAN.batSites||{})[id];
+  if(bat) out.bat=typeof bat==="object"?bat:{team:out.team,day:bat};
+  const rk=(PLAN.revisitSites||[]).indexOf(id);
+  out.revisit=rk>=0; out.revisitOrder=rk+1;
+  return out;
+}
+function planChips(id,cls="site-chip plan"){
+  const pl=planFor(id); const chips=[];
+  if(pl.team) chips.push(`Tim ${pl.team} · H${pl.day} · #${pl.order}/${pl.count}`);
+  if(pl.bat) chips.push(`Kelelawar senja · Tim ${pl.bat.team} H${pl.bat.day}`);
+  if(pl.revisit) chips.push(`Ulang malam H6 · Tim ${PLAN.revisitTeam||""} #${pl.revisitOrder}`);
+  return chips.map(x=>`<span class="${cls}">${esc(x)}</span>`).join("");
+}
+window.planFor=planFor; window.planChips=planChips;
+function attachPlan(fc){
+  (fc?.features||[]).forEach(f=>{
+    const pr=f.properties||(f.properties={});
+    const pl=planFor(siteId(pr));
+    pr.plan_team=pl.team; pr.plan_day=pl.day; pr.plan_order=pl.order; pr.plan_bat=pl.bat?1:0;
+    pr.plan_bat_team=pl.bat?.team||""; pr.plan_bat_day=pl.bat?String(pl.bat.day):""; pr.plan_revisit=pl.revisit?1:0;
+  });
+  return fc;
+}
+
 async function getJson(url){
   const r=await fetch(url,{headers:{Accept:"application/json"}});
   if(!r.ok) throw new Error(`${url}: ${r.status}`);
@@ -100,12 +133,54 @@ function filterExpr(){
   if(H) all.push(["==",["coalesce",["get","HabitatClass"],["get","habitatclass"],["get","habitat_class"],""],H]);
   if(F) all.push(["==",["coalesce",["get","Survey_Function"],["get","survey_function"],["get","Survey_Function_Revised"],""],F]);
   if(A) all.push(["==",["coalesce",["get","Access_Priority"],["get","access_priority"],""],A]);
+  const T=document.getElementById("filterTeam")?.value || "";
+  const D=document.getElementById("filterDay")?.value || "";
+  const M=document.getElementById("filterModule")?.value || "";
+  if(M==="bat"){
+    all.push(["==",["get","plan_bat"],1]);
+    if(T) all.push(["==",["get","plan_bat_team"],T]);
+    if(D) all.push(["==",["get","plan_bat_day"],D]);
+  }else if(M==="revisit" || D==="6"){
+    all.push(["==",["get","plan_revisit"],1]);
+    if(T && T!==(PLAN.revisitTeam||T)) all.push(["==",1,0]);
+  }else{
+    if(T) all.push(["==",["get","plan_team"],T]);
+    if(D) all.push(["==",["get","plan_day"],D]);
+  }
   if(Q) all.push(["in",Q,["downcase",["to-string",["coalesce",["get","Site_ID"],["get","site_id"],["get","SITE_ID"],""]]]]);
   return all;
 }
 
 function applyFilter(){
   if(map.getLayer("sites")) map.setFilter("sites",filterExpr());
+  updateRouteLink();
+}
+
+// Rute Google Maps sesuai urutan kunjungan tim/hari terpilih
+function routeIds(){
+  const T=document.getElementById("filterTeam")?.value || "";
+  const D=document.getElementById("filterDay")?.value || "";
+  const M=document.getElementById("filterModule")?.value || "";
+  if(M==="revisit" || D==="6") return { label:`Ulang malam H6 · Tim ${PLAN.revisitTeam||""}`, ids:PLAN.revisitSites||[] };
+  if(M==="bat"){
+    const ids=Object.entries(PLAN.batSites||{}).filter(([,b])=>(!T||b.team===T)&&(!D||String(b.day)===D)).map(([id])=>id);
+    return ids.length===1?{label:`Kelelawar senja · ${ids[0]}`,ids}:null;
+  }
+  if(T && D && PLAN.teams?.[T]?.[D]) return { label:`Tim ${T} · Hari ${D}`, ids:PLAN.teams[T][D] };
+  return null;
+}
+function updateRouteLink(){
+  const box=document.getElementById("routeBox");
+  if(!box) return;
+  const r=routeIds();
+  const pts=(r?.ids||[]).map(id=>sites?.features?.find(f=>siteId(f.properties||{})===id)).filter(Boolean).map(f=>f.geometry.coordinates);
+  if(!r || !pts.length){ box.hidden=true; return; }
+  const ll=c=>`${c[1]},${c[0]}`;
+  const dest=ll(pts[pts.length-1]);
+  const way=pts.slice(0,-1).map(ll).join("|");
+  const url=`https://www.google.com/maps/dir/?api=1&destination=${dest}${way?`&waypoints=${encodeURIComponent(way)}`:""}&travelmode=driving`;
+  box.hidden=false;
+  box.innerHTML=`<div class="route-title">${esc(r.label)}</div><ol class="route-list">${r.ids.map(id=>`<li>${esc(id)}</li>`).join("")}</ol><a class="btn btn-primary btn-wide" href="${url}" target="_blank" rel="noopener">Buka rute di Google Maps</a>`;
 }
 
 function addGeoJson(id,data,type,paint,visibility="visible"){
@@ -171,6 +246,7 @@ function showSiteCard(feature){
       <span class="site-chip">HSI ${esc(hsi(q))}</span>
       <span class="site-chip">Access ${esc(access(q))}</span>
       <span class="site-chip">${esc(changeClass(q))}</span>
+      ${planChips(id)}
     </div>
     <div class="site-grid">
       <div><small>Fungsi survei</small><strong>${esc(surveyFunction(q))}</strong></div>
@@ -196,12 +272,12 @@ function wireUi(){
   document.querySelectorAll(".panel-close").forEach(btn=>btn.addEventListener("click",closePanels));
   document.getElementById("panelBackdrop").addEventListener("click",closePanels);
 
-  ["filterHSI","filterFunction","filterAccess"].forEach(id=>document.getElementById(id)?.addEventListener("change",applyFilter));
+  ["filterHSI","filterFunction","filterAccess","filterTeam","filterDay","filterModule"].forEach(id=>document.getElementById(id)?.addEventListener("change",applyFilter));
   document.getElementById("searchSite")?.addEventListener("input",applyFilter);
   document.getElementById("searchSite")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();focusSiteByQuery()}});
   document.getElementById("searchFocusBtn")?.addEventListener("click",focusSiteByQuery);
   document.getElementById("resetFilters")?.addEventListener("click",()=>{
-    ["filterHSI","filterFunction","filterAccess","searchSite"].forEach(id=>{const el=document.getElementById(id);if(el)el.value=""});
+    ["filterHSI","filterFunction","filterAccess","filterTeam","filterDay","filterModule","searchSite"].forEach(id=>{const el=document.getElementById(id);if(el)el.value=""});
     applyFilter();
   });
 
@@ -228,7 +304,7 @@ map.on("load",async()=>{
   resizeMap();
   wireUi();
   try{
-    sites=await loadSites();
+    sites=attachPlan(await loadSites());
     stats();
     addGeoJson("sites",sites,"circle",{
       "circle-radius":["interpolate",["linear"],["zoom"],10,5,15,9,18,12],
@@ -238,6 +314,7 @@ map.on("load",async()=>{
       "circle-opacity":0.95
     });
     applyFilter();
+    updateRouteLink();
     const b=new maplibregl.LngLatBounds();
     sites.features.forEach(f=>f.geometry?.type==="Point"&&b.extend(f.geometry.coordinates));
     if(!b.isEmpty()) map.fitBounds(b,{padding:{top:55,bottom:55,left:55,right:55},maxZoom:15});
