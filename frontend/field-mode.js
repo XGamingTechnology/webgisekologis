@@ -115,8 +115,8 @@
     box.innerHTML = TAXA.map(t => {
       const s = savedTaxa[t] || {};
       const optional = t === "Kelelawar";
-      const defStatus = optional && !pl.bat ? "Tidak disurvei" : (s.status || "Tidak disurvei");
-      const hint = optional ? (pl.bat ? `Titik modul senja · H${pl.bat}` : "Opsional · bukan titik modul") : `Standar ${defaults[t] ?? "–"} menit`;
+      const defStatus = s.status || "Tidak disurvei";
+      const hint = optional ? (pl.bat ? `Modul senja · Tim ${pl.bat.team} H${pl.bat.day}` : "Opsional · bukan titik modul") : `Standar ${defaults[t] ?? "–"} menit`;
       return `
         <div class="taxa-row${optional ? " is-optional" : ""}" data-taxon="${t}">
           <div class="taxa-row-head"><span>${t}</span><small>${esc(hint)}</small></div>
@@ -282,7 +282,7 @@
 
     set("surveyStatus", saved.status || "Belum dikunjungi");
     set("surveyDate", v.date || new Date().toISOString().slice(0, 10));
-    set("surveyTeam", v.team || plan.team || "");
+    set("surveyTeam", v.team || (visit === "ulang" ? PLAN.revisitTeam : plan.team) || "");
     set("surveyObservers", v.observers);
     set("surveyWeather", v.weather);
     set("surveyStart", v.start);

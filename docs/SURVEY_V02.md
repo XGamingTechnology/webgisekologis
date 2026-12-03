@@ -10,6 +10,8 @@
 - Rencana survei di `frontend/config.js` (`surveyPlan`): Tim A/B per hari, titik hitung kelelawar senja, titik ulang malam, effort standar.
 - Filter baru: Tim, Hari survei (termasuk H6), Modul khusus (kelelawar / ulang malam). Chip rencana tampil di kartu titik dan form.
 - Tombol "Download data server CSV (QA harian)" di Setelan (butuh token).
+- Rencana titik dioptimasi (3 Des 2026): total jarak tempuh dua tim ±31 → ±24,5 km. Urutan kunjungan per hari ditampilkan sebagai chip (#1/4 …).
+- Filter Tim + Hari (atau modul H6 / kelelawar) menampilkan daftar urutan dan tombol "Buka rute di Google Maps".
 - Cache PWA naik ke `webgis-shell-v7-survey-v02` agar perangkat mengambil versi baru.
 
 **Backend (API 0.4.0)**
