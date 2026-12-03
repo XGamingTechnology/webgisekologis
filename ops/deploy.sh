@@ -25,6 +25,7 @@ docker compose up -d --build
 
 echo "[2/5] Apply field-mode migration"
 docker compose exec -T db psql -U "${POSTGRES_USER:-webgis}" -d "${POSTGRES_DB:-webgis}" -f /docker-entrypoint-initdb.d/002_field_mode.sql
+docker compose exec -T db psql -U "${POSTGRES_USER:-webgis}" -d "${POSTGRES_DB:-webgis}" -f /docker-entrypoint-initdb.d/003_admin_review.sql
 
 if find data/import -type f -name "Final_Sites_Access_Review.gpkg" -print -quit | grep -q .; then
   echo "[3/5] Import Final GIS Package"

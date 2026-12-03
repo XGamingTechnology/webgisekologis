@@ -44,6 +44,7 @@ echo "[1/7] Build + start services (without bundled Caddy)"
 
 echo "[2/7] Apply field-mode migration"
 "${compose[@]}" exec -T db   psql -U "${POSTGRES_USER:-webgis}"   -d "${POSTGRES_DB:-webgis}"   -f /docker-entrypoint-initdb.d/002_field_mode.sql
+"${compose[@]}" exec -T db   psql -U "${POSTGRES_USER:-webgis}"   -d "${POSTGRES_DB:-webgis}"   -f /docker-entrypoint-initdb.d/003_admin_review.sql
 
 if find data/import -type f -name "Final_Sites_Access_Review.gpkg" -print -quit | grep -q .; then
   echo "[3/7] Import Final GIS Package"
